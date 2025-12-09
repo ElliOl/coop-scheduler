@@ -1,0 +1,6 @@
+# Clasp
+.clasprc.json
+
+# Node
+node_modules/
+

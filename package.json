@@ -1,0 +1,16 @@
+{
+  "name": "coop-scheduler",
+  "version": "1.0.0",
+  "description": "Co-op Preschool Scheduler - Google Apps Script",
+  "scripts": {
+    "push": "clasp push",
+    "pull": "clasp pull",
+    "open": "clasp open",
+    "logs": "clasp logs",
+    "deploy": "clasp push && echo 'Deployed! Run clasp open to view in browser'"
+  },
+  "devDependencies": {
+    "@google/clasp": "^2.4.2"
+  }
+}
+

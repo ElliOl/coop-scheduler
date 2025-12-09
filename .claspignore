@@ -1,0 +1,7 @@
+# Ignore these files when pushing
+*.md
+*.json
+!appsscript.json
+node_modules/
+.git/
+
