@@ -10,8 +10,8 @@ function createSimpleSheets() {
   let enrollmentSheet = ss.getSheetByName('Enrollment');
   if (!enrollmentSheet) {
     enrollmentSheet = ss.insertSheet('Enrollment');
-    // Name, Email, Kid Name, Days Per Week, Mon, Tue, Wed, Thu, Fri
-    enrollmentSheet.getRange(1, 1, 1, 9).setValues([['Name', 'Email', 'Kid Name', 'Days Per Week', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']]);
+    // Parent Name, Email, Kid Name, Days Per Week, Mon, Tue, Wed, Thu, Fri
+    enrollmentSheet.getRange(1, 1, 1, 9).setValues([['Parent Name', 'Email', 'Kid Name', 'Days Per Week', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']]);
     enrollmentSheet.getRange(1, 1, 1, 9).setFontWeight('bold');
     enrollmentSheet.getRange(1, 1, 1, 9).setBackground('#e6e6e6');
     
@@ -66,6 +66,9 @@ function createSimpleSheets() {
     }
   }
   
+  // Set up conditional formatting for Status column
+  setupScheduleStatusFormatting();
+  
   // Create Settings sheet
   let settingsSheet = ss.getSheetByName('Settings');
   if (!settingsSheet) {
@@ -106,7 +109,7 @@ function setupEnrollmentValidation(showAlerts = false) {
     const msg = 'Enrollment sheet not found! Run createSimpleSheets first.';
     if (showAlerts) {
       try {
-        SpreadsheetApp.getUi().alert(msg);
+        ss.toast(msg, 'Error', 5);
       } catch (e) {
         Logger.log(msg);
       }
@@ -124,7 +127,7 @@ function setupEnrollmentValidation(showAlerts = false) {
     const msg = 'Enrollment sheet missing required columns! Make sure it has "Days Per Week" and "Mon" columns.';
     if (showAlerts) {
       try {
-        SpreadsheetApp.getUi().alert(msg);
+        ss.toast(msg, 'Error', 5);
       } catch (e) {
         Logger.log(msg);
       }
@@ -161,7 +164,7 @@ function setupEnrollmentValidation(showAlerts = false) {
     const msg = 'Could not find day columns (Mon-Fri) in Enrollment sheet!';
     if (showAlerts) {
       try {
-        SpreadsheetApp.getUi().alert(msg);
+        ss.toast(msg, 'Error', 5);
       } catch (e) {
         Logger.log(msg);
       }
@@ -213,13 +216,84 @@ function setupEnrollmentValidation(showAlerts = false) {
   const successMsg = 'Validation formatting applied!\n\nDays Per Week will turn red if it doesn\'t match the number of X\'s in Mon-Fri columns.';
   if (showAlerts) {
     try {
-      SpreadsheetApp.getUi().alert(successMsg);
+      // Use toast instead of alert to avoid "Working" indicator
+      ss.toast(successMsg, 'Validation Complete', 5);
+      
+      // Also check and report on parents found
+      const parents = getParents();
+      if (parents.length === 0) {
+        ss.toast('Warning: No parents found in Enrollment sheet. Make sure rows have Email addresses.', 'No Parents Found', 5);
+      } else {
+        ss.toast(`Found ${parents.length} parent(s) in Enrollment sheet.`, 'Parents Found', 3);
+      }
     } catch (e) {
       Logger.log(successMsg);
+      Logger.log('Error showing alert: ' + e.toString());
     }
   } else {
     Logger.log(successMsg);
   }
   Logger.log('Applied validation formatting to Enrollment sheet - Days Per Week column');
+}
+
+/**
+ * Set up conditional formatting for Status column in Schedule sheet
+ * - Light yellow for "Rescheduled" status
+ * - Light red for "Needs Coverage" status
+ */
+function setupScheduleStatusFormatting() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const scheduleSheet = ss.getSheetByName('Schedule');
+  
+  if (!scheduleSheet) {
+    Logger.log('Schedule sheet not found - skipping status formatting');
+    return;
+  }
+  
+  const headers = scheduleSheet.getRange(1, 1, 1, scheduleSheet.getLastColumn()).getValues()[0];
+  const statusIdx = headers.indexOf('Status');
+  
+  if (statusIdx === -1) {
+    Logger.log('Status column not found - skipping status formatting');
+    return;
+  }
+  
+  // Get column letter for Status column
+  function getColumnLetter(colIndex) {
+    let letter = '';
+    while (colIndex >= 0) {
+      letter = String.fromCharCode(65 + (colIndex % 26)) + letter;
+      colIndex = Math.floor(colIndex / 26) - 1;
+    }
+    return letter;
+  }
+  
+  const statusCol = getColumnLetter(statusIdx);
+  
+  // Apply to all rows (row 2 to 1000)
+  const statusRange = scheduleSheet.getRange(2, statusIdx + 1, 1000, 1);
+  
+  // Rule 1: YELLOW - Rescheduled status (contains "Rescheduled")
+  const yellowFormula = `=REGEXMATCH(${statusCol}2, "(?i)rescheduled")`;
+  
+  // Rule 2: RED - Needs Coverage status
+  const redFormula = `=${statusCol}2="Needs Coverage"`;
+  
+  const yellowRule = SpreadsheetApp.newConditionalFormatRule()
+    .setRanges([statusRange])
+    .whenFormulaSatisfied(yellowFormula)
+    .setBackground('#fff9cc') // Light yellow
+    .build();
+  
+  const redRule = SpreadsheetApp.newConditionalFormatRule()
+    .setRanges([statusRange])
+    .whenFormulaSatisfied(redFormula)
+    .setBackground('#ffcccc') // Light red
+    .build();
+  
+  // Apply both rules - red should be last so it takes precedence if both match
+  scheduleSheet.setConditionalFormatRules([yellowRule, redRule]);
+  
+  Logger.log('Applied conditional formatting to Schedule sheet - Status column');
 }
 

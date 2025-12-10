@@ -16,7 +16,9 @@ function generateScheduleForMonth(month = null, year = null) {
     // Get parents
     const parents = getParents();
     if (parents.length === 0) {
-      ss.toast('No parents found! Add parents to the Enrollment sheet first.', 'Error', 5);
+      const msg = 'No parents found! Make sure:\n1. Enrollment sheet exists\n2. Column headers include "Parent Name" (or "Name") and "Email"\n3. Rows have email addresses filled in\n\nCheck the execution log for details.';
+      ss.toast('No parents found! Check logs for details.', 'Error', 5);
+      Logger.log('ERROR: No parents found. Check Enrollment sheet structure.');
       return;
     }
     
@@ -39,6 +41,9 @@ function generateScheduleForMonth(month = null, year = null) {
     
     // Save to schedule sheet
     saveAssignments(assignments);
+    
+    // Apply status column formatting
+    setupScheduleStatusFormatting();
     
     Logger.log(`Generated ${assignments.length} assignments`);
     

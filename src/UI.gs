@@ -16,6 +16,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Kid Attendance Report', 'showAttendanceReport')
     .addItem('Validate Enrollment', 'validateEnrollmentFromMenu')
+    .addItem('Format Schedule Status', 'setupScheduleStatusFormatting')
     .addToUi();
 }
 
@@ -29,14 +30,74 @@ function showAttendanceReport() {
   
   const report = generateAttendanceReport(month, year);
   
-  let message = `Attendance Report - ${month}/${year}\n\n`;
-  message += `Total School Days: ${report.totalSchoolDays}\n\n`;
+  // Build HTML content
+  let html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <base target="_top">
+      <style>
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+          padding: 20px;
+          margin: 0;
+        }
+        h2 {
+          margin-top: 0;
+          color: #333;
+        }
+        .report-info {
+          background: #f5f5f5;
+          padding: 10px;
+          border-radius: 4px;
+          margin-bottom: 20px;
+        }
+        .kid-item {
+          padding: 8px 0;
+          border-bottom: 1px solid #eee;
+        }
+        .kid-item:last-child {
+          border-bottom: none;
+        }
+        .kid-name {
+          font-weight: 600;
+          color: #333;
+        }
+        .kid-details {
+          color: #666;
+          font-size: 14px;
+          margin-top: 4px;
+        }
+      </style>
+    </head>
+    <body>
+      <h2>Attendance Report - ${month}/${year}</h2>
+      <div class="report-info">
+        <strong>Total School Days:</strong> ${report.totalSchoolDays}
+      </div>
+      <div>
+  `;
   
   report.kids.forEach(kid => {
-    message += `${kid.name}: ${kid.daysPerWeek} days/week, ${kid.expectedDaysThisMonth} days this month\n`;
+    html += `
+        <div class="kid-item">
+          <div class="kid-name">${kid.name}</div>
+          <div class="kid-details">${kid.daysPerWeek} days/week, ${kid.expectedDaysThisMonth} days this month</div>
+        </div>
+    `;
   });
   
-  SpreadsheetApp.getUi().alert(message);
+  html += `
+      </div>
+    </body>
+    </html>
+  `;
+  
+  const htmlOutput = HtmlService.createHtmlOutput(html)
+    .setWidth(500)
+    .setHeight(400);
+  
+  SpreadsheetApp.getUi().showModalDialog(htmlOutput, 'Kid Attendance Report');
 }
 
 /**

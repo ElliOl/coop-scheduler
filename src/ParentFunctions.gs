@@ -3,6 +3,14 @@
  */
 
 /**
+ * Helper function to normalize email for comparison (handles numbers and strings)
+ */
+function normalizeEmail(email) {
+  if (email === null || email === undefined) return '';
+  return String(email).toLowerCase().trim();
+}
+
+/**
  * Mark assignment as unavailable and auto-reschedule
  */
 function markUnavailable(email, dateStr) {
@@ -13,7 +21,15 @@ function markUnavailable(email, dateStr) {
     return { success: false, message: 'Schedule sheet not found' };
   }
   
-  const date = new Date(dateStr);
+  // Parse the date string (format: "YYYY-MM-DD") and normalize to local date
+  // Split the ISO string to avoid timezone issues
+  const dateParts = dateStr.split('T')[0].split('-');
+  const targetDate = new Date(parseInt(dateParts[0]), parseInt(dateParts[1]) - 1, parseInt(dateParts[2]));
+  
+  Logger.log('=== markUnavailable called ===');
+  Logger.log('Email: ' + email + ', Date string: ' + dateStr);
+  Logger.log('Parsed target date: ' + targetDate.toISOString());
+  
   const data = scheduleSheet.getDataRange().getValues();
   const headers = data[0];
   const dateIdx = headers.indexOf('Date');
@@ -27,29 +43,44 @@ function markUnavailable(email, dateStr) {
     const rowDate = new Date(row[dateIdx]);
     const rowEmail = row[emailIdx];
     
-    if (sameDate(rowDate, date) && rowEmail && rowEmail.toLowerCase() === email.toLowerCase()) {
+    Logger.log(`Row ${i + 1}: date=${rowDate.toISOString()}, email="${rowEmail}"`);
+    Logger.log(`  sameDate check: ${sameDate(rowDate, targetDate)}`);
+    Logger.log(`  email match: ${rowEmail && normalizeEmail(rowEmail) === normalizeEmail(email)}`);
+    
+    if (sameDate(rowDate, targetDate) && rowEmail && normalizeEmail(rowEmail) === normalizeEmail(email)) {
       foundRow = i + 1;
+      Logger.log(`  MATCH FOUND at row ${foundRow}`);
       break;
     }
   }
   
   if (foundRow === -1) {
+    Logger.log('ERROR: Assignment not found');
     return { success: false, message: 'Assignment not found' };
   }
   
+  // Get the original parent name before rescheduling (foundRow is 1-based, data is 0-based)
+  const originalRow = data[foundRow - 1];
+  const nameIdx = headers.indexOf('Parent Name');
+  const originalParentName = originalRow[nameIdx] || '';
+  
   // Try to find a replacement
-  const replacement = findReplacement(date, email);
+  const replacement = findReplacement(targetDate, email);
   
   if (replacement) {
     // Update assignment to new parent
     scheduleSheet.getRange(foundRow, emailIdx + 1).setValue(replacement.email);
     scheduleSheet.getRange(foundRow, headers.indexOf('Parent Name') + 1).setValue(replacement.name);
-    scheduleSheet.getRange(foundRow, statusIdx + 1).setValue('Rescheduled');
+    // Set status with original parent name in parentheses
+    const statusText = originalParentName ? `Rescheduled (from ${originalParentName})` : 'Rescheduled';
+    scheduleSheet.getRange(foundRow, statusIdx + 1).setValue(statusText);
     
+    Logger.log(`Rescheduled to ${replacement.name} from ${originalParentName}`);
     return { success: true, message: `Rescheduled to ${replacement.name}`, rescheduled: true };
   } else {
     // Mark as needs coverage
     scheduleSheet.getRange(foundRow, statusIdx + 1).setValue('Needs Coverage');
+    Logger.log('No replacement found, marked as Needs Coverage');
     return { success: true, message: 'Marked as unavailable. No automatic replacement found.', rescheduled: false };
   }
 }
@@ -62,8 +93,8 @@ function findReplacement(targetDate, excludeEmail) {
   const currentSchedule = getScheduleForDate(targetDate);
   
   // Get emails already assigned this date
-  const assignedEmails = currentSchedule.map(a => a.parentEmail.toLowerCase());
-  assignedEmails.push(excludeEmail.toLowerCase());
+  const assignedEmails = currentSchedule.map(a => normalizeEmail(a.parentEmail));
+  assignedEmails.push(normalizeEmail(excludeEmail));
   
   // Find parent with fewest assignments this month
   const month = targetDate.getMonth() + 1;
@@ -84,7 +115,7 @@ function findReplacement(targetDate, excludeEmail) {
   let minAssignments = Infinity;
   
   parents.forEach(parent => {
-    if (!assignedEmails.includes(parent.email.toLowerCase())) {
+    if (!assignedEmails.includes(normalizeEmail(parent.email))) {
       const count = assignmentCounts[parent.email] || 0;
       if (count < minAssignments && count < parent.monthlyRequirement) {
         minAssignments = count;

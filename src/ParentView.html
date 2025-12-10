@@ -162,15 +162,17 @@
         .withSuccessHandler(displaySchedule)
         .withFailureHandler(error => {
           document.getElementById('loading').style.display = 'none';
-          showMessage('Error: ' + error.message, true);
+          console.error('Error loading schedule:', error);
+          showMessage('Error: ' + (error.message || error.toString()), true);
         })
         .getParentSchedule(email);
     }
     
     function displaySchedule(assignments) {
       document.getElementById('loading').style.display = 'none';
+      console.log('Received assignments:', assignments);
       
-      if (assignments.length === 0) {
+      if (!assignments || assignments.length === 0) {
         document.getElementById('assignments').style.display = 'block';
         document.getElementById('assignmentsList').innerHTML = '<div class="empty">No assignments found for this email.</div>';
         return;
@@ -180,13 +182,15 @@
       let html = '';
       
       assignments.forEach(assign => {
-        const dateStr = new Date(assign.date).toLocaleDateString('en-US', { 
+        // assign.date is now an ISO string, parse it
+        const assignDate = new Date(assign.date);
+        const dateStr = assignDate.toLocaleDateString('en-US', { 
           weekday: 'long', 
           year: 'numeric', 
           month: 'long', 
           day: 'numeric' 
         });
-        const dateKey = new Date(assign.date).toISOString().split('T')[0];
+        const dateKey = assignDate.toISOString().split('T')[0];
         const isUnavailable = assign.status === 'Needs Coverage' || assign.status === 'Unavailable';
         
         html += `<div class="assignment ${isUnavailable ? 'unavailable' : ''}">
